@@ -85,21 +85,12 @@ const withoutPresentation = ({
 const runtimeEqual = (a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean =>
   Equal.equals(withoutPresentation(a), withoutPresentation(b));
 
-// Only a catalog edit can leave an old provider alive. Never delay a credential,
-// permission, executable, environment, disable or removal change.
-function catalogOnly(a: ProviderInstanceConfig, b: ProviderInstanceConfig): boolean {
-  const omitModels = (config: unknown) => {
-    // The first custom model turns an implicit default instance into an explicit config.
-    if (config == null) return {};
-    if (typeof config !== "object" || Array.isArray(config)) return config;
-    const { customModels: _models, ...rest } = config as Record<string, unknown>;
-    return rest;
-  };
-  return (
-    a.usageAccess === b.usageAccess &&
-    runtimeEqual({ ...a, config: omitModels(a.config) }, { ...b, config: omitModels(b.config) })
-  );
-}
+// An edited provider stays alive until its running turns end; only disabling it stops them.
+const turnsOff = (a: ProviderInstanceConfig, b: ProviderInstanceConfig) => {
+  const off = (entry: ProviderInstanceConfig) =>
+    entry.enabled === false || providerInstanceConfigEnabledFlag(entry.config) === false;
+  return !off(a) && off(b);
+};
 
 // Drivers stamp the presentation they were created with into every snapshot, so a renamed
 // instance kept live restamps what it reports. Clients learn `investigatesCheckout` here too.
@@ -425,7 +416,6 @@ const buildEntry = Effect.fn("ProviderInstanceRegistry.buildEntry")(function* <R
     yield* Scope.close(childScope, Exit.void).pipe(Effect.ignore);
     return {
       kind: "unavailable" as const,
-      secrets,
       snapshot: yield* buildUnavailableProviderSnapshot({
         driverKind: entry.driver,
         instanceId,
@@ -531,15 +521,18 @@ const makeReconcile = <R>(input: {
       for (const live of draining) {
         const id = live.instance.instanceId;
         const next = configMap[id];
-        if (next && !rebuild.has(id) && catalogOnly(live.entry, next)) continue;
+        if (next && !turnsOff(live.entry, next)) {
+          live.setPresentation(next);
+          continue;
+        }
         draining.delete(live);
         yield* Scope.close(live.scope, Exit.void);
       }
 
-      // New sessions see the replacement while open sessions finish on the old catalog.
+      // New sessions see the replacement while open sessions finish on the old settings.
       const removedIds: Array<ProviderInstanceId> = [];
       const replacedIds = new Set<ProviderInstanceId>();
-      const catalogChanges = new Map<ProviderInstanceId, LiveEntry>();
+      const drained = new Map<ProviderInstanceId, LiveEntry>();
       for (const [instanceId, live] of previousEntries) {
         if (!nextKeys.has(instanceId)) {
           removedIds.push(instanceId);
@@ -551,13 +544,11 @@ const makeReconcile = <R>(input: {
           (nextEntry !== undefined && !runtimeEqual(live.entry, nextEntry))
         ) {
           replacedIds.add(instanceId);
-          if (nextEntry && !rebuild.has(instanceId) && catalogOnly(live.entry, nextEntry)) {
-            catalogChanges.set(instanceId, live);
-          }
+          if (nextEntry && !turnsOff(live.entry, nextEntry)) drained.set(instanceId, live);
         }
       }
-      // Keep the published catalog available until its replacement is ready.
-      const retiredIds = [...removedIds, ...replacedIds].filter((id) => !catalogChanges.has(id));
+      // Keep the published instance available until its replacement is ready.
+      const retiredIds = [...removedIds, ...replacedIds].filter((id) => !drained.has(id));
       if (retiredIds.length > 0) {
         const remaining = new Map(previousEntries);
         for (const id of retiredIds) remaining.delete(id);
@@ -597,7 +588,6 @@ const makeReconcile = <R>(input: {
       const builtEntries = new Map<ProviderInstanceId, LiveEntry>();
       const builtUnavailable = new Map<ProviderInstanceId, ServerProvider>();
       const builtSecretsUnreadable = new Map<ProviderInstanceId, ProviderInstanceConfig>();
-      const failedSecrets = new Map<ProviderInstanceId, InstanceSecrets>();
       let orderChanged = false;
       let presentationChanged = false;
       const previousOrder = [...previousEntries.keys()];
@@ -648,7 +638,6 @@ const makeReconcile = <R>(input: {
         } else {
           builtUnavailable.set(instanceId, result.snapshot);
           if (result.secretsUnreadable) builtSecretsUnreadable.set(instanceId, entry);
-          if (result.secrets) failedSecrets.set(instanceId, result.secrets);
         }
       }
 
@@ -681,17 +670,9 @@ const makeReconcile = <R>(input: {
         yield* Ref.set(state.entries, builtEntries);
         // Stop admission on every old adapter before waiting for any driver's finalizers.
         const closing: Array<Scope.Closeable> = [];
-        for (const live of catalogChanges.values()) {
+        for (const live of drained.values()) {
           if (yield* live.drain(() => draining.delete(live))) draining.add(live);
           else closing.push(live.scope);
-        }
-        // A secret can rotate behind the same reference even if driver creation fails.
-        for (const live of draining) {
-          const id = live.instance.instanceId;
-          const secrets = builtEntries.get(id)?.secrets ?? failedSecrets.get(id);
-          if (!secrets || Equal.equals(live.secrets, secrets)) continue;
-          draining.delete(live);
-          closing.push(live.scope);
         }
         for (const scope of closing) yield* Scope.close(scope, Exit.void);
       }).pipe(Effect.uninterruptible);
