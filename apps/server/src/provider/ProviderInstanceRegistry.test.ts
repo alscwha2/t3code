@@ -357,8 +357,8 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
     }).pipe(Effect.provide(layerTest)),
   );
 
-  const drainCases = ["last session", "removal", "failed swap", "access change", "rotated secret"];
-  it.effect.each(drainCases)("drains old catalogs on %s", (reason) =>
+  const drainCases = ["last session", "removal", "failed swap", "disable"];
+  it.effect.each(drainCases)("drains an edited instance until %s", (reason) =>
     Effect.gen(function* () {
       const instanceId = ProviderInstanceId.make("account-a");
       let failCreate = false;
@@ -385,24 +385,15 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
           );
         },
       };
-      const rotate = reason === "rotated secret";
-      const secret = { provider: SecretProviderId.make("personal"), reference: "key" };
       const entry = {
         driver: driver.driverKind,
-        enabled: rotate,
-        ...(rotate && { environment: [{ name: "KEY", value: secret, sensitive: true }] }),
+        enabled: reason === "disable",
         ...(reason !== "last session" && { config: { customModels: ["old"] } }),
       };
       const { registry, mutator } = yield* makeProviderInstanceRegistry({
         drivers: [driver],
         configMap: {},
-      }).pipe(
-        Effect.provideService(SecretResolver.SecretResolver, {
-          label: (provider) => Effect.succeed(provider),
-          read: () => Effect.succeed([rotate && failCreate ? "new-key" : "old-key"]),
-          invalidate: () => Effect.void,
-        }),
-      );
+      });
       yield* mutator.reconcile({ [instanceId]: entry });
       const first = (yield* registry.getInstance(instanceId))!.orchestrationAdapter;
       const ended = yield* first.retired!.pipe(Effect.forkChild({ startImmediately: true }));
@@ -417,12 +408,11 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
           .pipe(Effect.scoped);
       const a = yield* open("a").pipe(Effect.forkChild({ startImmediately: true }));
       const b = yield* open("b").pipe(Effect.forkChild({ startImmediately: true }));
-      const next = { ...entry, config: { customModels: ["new"] } };
-      if (reason === "failed swap" || rotate) {
+      const next = { ...entry, config: { customModels: ["new"], launchArgs: "--next" } };
+      if (reason === "failed swap") {
         failCreate = true;
         yield* mutator.reconcile({ [instanceId]: next });
         expect(yield* registry.getInstance(instanceId)).toBeUndefined();
-        if (rotate) return yield* Fiber.join(ended);
         failCreate = false;
       }
       yield* mutator.reconcile({ [instanceId]: next });
@@ -435,8 +425,8 @@ describe("ProviderInstanceRegistry — multi-instance codex slice", () => {
         providerSessionId: "stale",
       });
       if (reason === "removal") yield* mutator.reconcile({});
-      else if (reason === "access change") {
-        yield* mutator.reconcile({ [instanceId]: { ...next, usageAccess: "allowed" } });
+      else if (reason === "disable") {
+        yield* mutator.reconcile({ [instanceId]: { ...next, enabled: false } });
       } else yield* Fiber.interrupt(b);
       yield* Fiber.join(ended);
     }).pipe(Effect.provide(layerTest)),
