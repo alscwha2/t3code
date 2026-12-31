@@ -1,5 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+import {
+  DEFAULT_USAGE_WORKING_HOURS,
+  type ToolCallVisibility,
+  UsageWorkingHours,
+} from "@t3tools/contracts/settings";
 import {
   customMobileThemeId,
   findCustomMobileTheme,
@@ -12,6 +16,7 @@ import {
 import type { ThemeDefinition } from "@t3tools/shared/themePalettes";
 import { mixThemePreviewBase } from "@t3tools/shared/themePreview";
 import { msg, type Msg } from "gt-i18n";
+import * as Schema from "effect/Schema";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { Platform } from "nitro-ui-core";
 import { Text, View } from "nitro-ui-renderer";
@@ -49,9 +54,12 @@ import { MenuChevron, MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { themeFor, useTheme } from "../../ui/theme.ts";
-import { ChoiceMenuRow, Note, ToggleRow } from "./controls.tsx";
+import { ChoiceMenuRow, FieldRow, Note, ToggleRow, WeekdaysRow } from "./controls.tsx";
 import { AddThemeCard, CustomThemeMenu } from "./CustomThemes.tsx";
+import { toggleWeekday } from "./scheduledTaskForm.ts";
 import { ThemePreviewPane } from "./ThemePreviewPane.tsx";
+
+const isUsageWorkingHours = Schema.is(UsageWorkingHours);
 
 const MODES: ReadonlyArray<{ readonly id: ThemePreference; readonly label: string | Msg }> = [
   { id: "auto", label: msg({ context: "appearance follows the system" })`System` },
@@ -566,6 +574,7 @@ function TerminalPreview(props: { readonly fontSize: number }) {
 
 export function AppearanceScreen() {
   const preferences = useAtomValue(preferencesAtom);
+  const hours = preferences.usageWorkingHours;
   const preferencesLoaded = useAtomValue(preferencesLoadedAtom);
   const typography = useAppearanceTypography();
   const theme = useTheme();
@@ -781,6 +790,50 @@ export function AppearanceScreen() {
               value={preferencesLoaded ? preferences.usageLimitsShowUsed : null}
               onChange={(usageLimitsShowUsed) => void savePreferences({ usageLimitsShowUsed })}
             />
+            <ToggleRow
+              title={m(msg("Working hours"))}
+              description={m(
+                msg(
+                  "Measure usage limit pace over the hours you work, in this device's time zone.",
+                ),
+              )}
+              value={preferencesLoaded ? hours !== null : null}
+              onChange={(on) =>
+                void savePreferences({ usageWorkingHours: on ? DEFAULT_USAGE_WORKING_HOURS : null })
+              }
+            />
+            {hours ? (
+              <>
+                <WeekdaysRow
+                  weekdays={hours.weekdays}
+                  onToggle={(day) => {
+                    const weekdays = toggleWeekday(hours.weekdays, day);
+                    if (weekdays.length > 0) {
+                      void savePreferences({ usageWorkingHours: { ...hours, weekdays } });
+                    }
+                  }}
+                />
+                {(["start", "end"] as const).map((edge) => (
+                  <FieldRow
+                    key={edge}
+                    label={
+                      edge === "start"
+                        ? m(msg({ context: "when the working day starts" })`Start`)
+                        : m(msg({ context: "when the working day ends" })`End`)
+                    }
+                    placeholder={DEFAULT_USAGE_WORKING_HOURS[edge]}
+                    defaultValue={hours[edge]}
+                    verbatim
+                    onChange={(text) => {
+                      const next = { ...hours, [edge]: text.trim().padStart(5, "0") };
+                      if (isUsageWorkingHours(next)) {
+                        void savePreferences({ usageWorkingHours: next });
+                      }
+                    }}
+                  />
+                ))}
+              </>
+            ) : null}
           </GroupedSection>
         </>
       ) : null}

@@ -225,15 +225,16 @@ function WindowRow(props: {
 }) {
   const { window, now } = props;
   const showUsed = useAtomValue(preferencesAtom, (preferences) => preferences.usageLimitsShowUsed);
+  const hours = useAtomValue(preferencesAtom, (preferences) => preferences.usageWorkingHours);
   const theme = useTheme();
   const m = useMessages();
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
-  const timeLeft = paceRemainingPercent(window, now);
+  const timeLeft = paceRemainingPercent(window, now, hours);
   const tick = paceTickFraction(
     timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
   );
-  const pace = paceOf(window, now);
+  const pace = paceOf(window, now, hours);
   const resetsIn = resetLabels(window, now, m)?.full;
   // apps/mobile's fixed bg-red-500 / bg-amber-500, the same in light and dark.
   const fill = remaining <= 10 ? "#fb2c36" : remaining <= 30 ? "#fe9a00" : props.color;

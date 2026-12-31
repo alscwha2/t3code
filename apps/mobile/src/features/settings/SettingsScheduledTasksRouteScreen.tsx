@@ -130,7 +130,7 @@ type ScheduledTaskRoutes = {
   SettingsScheduledTaskThread: undefined;
 };
 
-const DAYS = [1, 2, 3, 4, 5, 6, 0].map((index) => ({ index }));
+export const DAYS = [1, 2, 3, 4, 5, 6, 0].map((index) => ({ index }));
 
 const THREAD_MODE_LABELS: Record<ScheduledTaskThreadMode, string> = {
   new_thread: msg("New thread each run"),
@@ -164,7 +164,7 @@ function describeSchedule(
 }
 
 // A stored wall time names no date or zone, so format it in UTC where nothing can shift it.
-function formatTime(value: string): string {
+export function formatTime(value: string): string {
   const [hours, minutes] = value.split(":").map(Number);
   if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return value;
   return new Date(Date.UTC(2000, 0, 1, hours ?? 9, minutes ?? 0)).toLocaleTimeString([], {
@@ -182,7 +182,7 @@ function formatRunAtTime(value: Date): string {
   return value.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-function timePickerValue(value: string): Date {
+export function timePickerValue(value: string): Date {
   const [hours, minutes] = value.split(":").map(Number);
   // Native pickers read local hours, and 2000-01-01 has no DST change in any zone, unlike today.
   const time = new Date(2000, 0, 1);
@@ -200,7 +200,7 @@ function isWeekdays(weekdays: ReadonlyArray<number>): boolean {
   return days.size === 5 && [1, 2, 3, 4, 5].every((day) => days.has(day));
 }
 
-function repeatLabel(
+export function repeatLabel(
   weekdays: ReadonlyArray<number>,
   resolve: MessageResolver,
   locale: string,

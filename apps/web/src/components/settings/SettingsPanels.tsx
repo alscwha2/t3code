@@ -1,19 +1,21 @@
 import { scopedIdleCompaction } from "@t3tools/client-runtime/provider-advanced";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
+import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import { useAtomValue } from "@effect/atom-react";
 import { BoringSidebarRow } from "./BoringSidebarSettings";
 import { NotificationSettings } from "./NotificationSettings";
 import { TelemetrySettings } from "./TelemetrySettings";
 import { SidebarNavigationSettings } from "./SidebarNavigationSettings";
 import { useHiddenNavigationEntries } from "../../hooks/useHiddenNavigationEntries";
+import { useClientSettings } from "../../hooks/useSettings";
 import {
   DEFAULT_RESIZE_IMAGE_ATTACHMENTS,
   useResizeImageAttachments,
 } from "../../hooks/useResizeImageAttachments";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
 import { CheckIcon } from "lucide-react";
-import { msg, T, useGT, useMessages, plural, part, type Msg } from "gt-react";
+import { msg, T, useGT, useLocale, useMessages, plural, part, type Msg } from "gt-react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import type { DesktopUpdateChannel } from "@t3tools/contracts/ipc";
@@ -23,6 +25,7 @@ import {
   IDLE_COMPACTION_MODES,
   globalIdleCompaction,
   DEFAULT_UNIFIED_SETTINGS,
+  DEFAULT_USAGE_WORKING_HOURS,
   MAX_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   MIN_SIDEBAR_AUTO_SETTLE_AFTER_DAYS,
   SidebarProjectSortOrder,
@@ -103,6 +106,7 @@ import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
 import { Button } from "../ui/button";
 import { DraftInput } from "../ui/draft-input";
 import { Input } from "../ui/input";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Switch } from "../ui/switch";
 import { ScopedSwitch } from "./ScopedSwitch";
@@ -521,6 +525,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       : []),
     ...(settings.language !== DEFAULT_UNIFIED_SETTINGS.language ? [gt`Language`] : []),
     ...(settings.usageLimitsShowUsed ? [gt`Show usage consumed`] : []),
+    ...(settings.usageWorkingHours ? [gt`Working hours`] : []),
     ...(settings.timestampFormat !== DEFAULT_UNIFIED_SETTINGS.timestampFormat
       ? [gt`Time format`]
       : []),
@@ -740,6 +745,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       mathRenderingEnabled: DEFAULT_UNIFIED_SETTINGS.mathRenderingEnabled,
       language: DEFAULT_UNIFIED_SETTINGS.language,
       usageLimitsShowUsed: DEFAULT_UNIFIED_SETTINGS.usageLimitsShowUsed,
+      usageWorkingHours: DEFAULT_UNIFIED_SETTINGS.usageWorkingHours,
       timestampFormat: DEFAULT_UNIFIED_SETTINGS.timestampFormat,
       notificationMode: DEFAULT_UNIFIED_SETTINGS.notificationMode,
       hostRequestNotificationsEnabled: DEFAULT_UNIFIED_SETTINGS.hostRequestNotificationsEnabled,
@@ -881,6 +887,75 @@ function AutoSettleDaysInput({
       }}
       aria-label={gt`Days of inactivity before auto-settle`}
     />
+  );
+}
+
+const WEEKDAYS = [1, 2, 3, 4, 5, 6, 0];
+
+function WorkingHoursRow() {
+  const hours = useClientSettings((settings) => settings.usageWorkingHours);
+  const updateSettings = useUpdateScopedSettings();
+  const setting = useSearchableSetting();
+  const gt = useGT();
+  const locale = useLocale();
+  return (
+    <SettingsRow
+      {...setting("usage-working-hours")}
+      description={
+        <T>Measure usage limit pace over the hours you work, in this device's time zone.</T>
+      }
+      control={
+        <Switch
+          checked={hours !== null}
+          onCheckedChange={(checked) =>
+            updateSettings({ usageWorkingHours: checked ? DEFAULT_USAGE_WORKING_HOURS : null })
+          }
+          aria-label={gt`Working hours`}
+        />
+      }
+    >
+      {hours ? (
+        <div className="flex flex-wrap items-center gap-2 pt-3 pb-2">
+          <ToggleGroup
+            multiple
+            variant="outline"
+            size="compact"
+            aria-label={gt`Working days`}
+            value={hours.weekdays.map(String)}
+            onValueChange={(days) => {
+              if (days.length === 0) return;
+              updateSettings({ usageWorkingHours: { ...hours, weekdays: days.map(Number) } });
+            }}
+          >
+            {WEEKDAYS.map((day) => (
+              <Toggle key={day} value={String(day)}>
+                {weekdayShortLabel(day, locale)}
+              </Toggle>
+            ))}
+          </ToggleGroup>
+          {(["start", "end"] as const).map((edge) => (
+            <Input
+              key={edge}
+              nativeInput
+              size="sm"
+              type="time"
+              className="w-32"
+              aria-label={
+                edge === "start"
+                  ? gt({ context: "when the working day starts" })`Start`
+                  : gt({ context: "when the working day ends" })`End`
+              }
+              value={hours[edge]}
+              onChange={(event) => {
+                if (event.target.value) {
+                  updateSettings({ usageWorkingHours: { ...hours, [edge]: event.target.value } });
+                }
+              }}
+            />
+          ))}
+        </div>
+      ) : null}
+    </SettingsRow>
   );
 }
 
@@ -1248,6 +1323,7 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+        <WorkingHoursRow />
         <SettingsRow
           {...setting("language")}
           description={<T>System default follows your browser or OS language.</T>}

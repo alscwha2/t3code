@@ -18,6 +18,7 @@ import {
 } from "@t3tools/contracts/server";
 import {
   type ServerSettings,
+  type UsageWorkingHours,
   resolveProjectProviderInstanceEnabled,
 } from "@t3tools/contracts/settings";
 
@@ -733,6 +734,7 @@ function withOrderedWindows(
 export function collectLimitPools(
   accounts: readonly LimitAccount[],
   now: number,
+  hours: UsageWorkingHours | null = null,
 ): readonly LimitPool[] {
   const byDriver = new Map<ServerProvider["driver"], LimitAccount[]>();
   for (const account of accounts) {
@@ -759,7 +761,7 @@ export function collectLimitPools(
         accountSortName(left).localeCompare(accountSortName(right)) ||
         left.key.localeCompare(right.key),
     );
-    return { driver, accounts: sorted, windows: poolWindows(sorted, now) };
+    return { driver, accounts: sorted, windows: poolWindows(sorted, now, hours) };
   });
 }
 
@@ -849,7 +851,11 @@ function compensatedSum(values: readonly number[]): number {
   return sum + correction;
 }
 
-function poolWindows(accounts: readonly LimitAccount[], now: number): readonly LimitPoolWindow[] {
+function poolWindows(
+  accounts: readonly LimitAccount[],
+  now: number,
+  hours: UsageWorkingHours | null,
+): readonly LimitPoolWindow[] {
   const byKey = new Map<string, LimitPoolMember[]>();
   for (const account of accounts) {
     for (const reported of account.limits.windows) {
@@ -882,7 +888,7 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       ) / totalWeight;
     // Judge pace only for windows with reset clocks; others add spend without elapsed time.
     const timed = members.flatMap((m) => {
-      const share = elapsedShare(m.window, now);
+      const share = elapsedShare(m.window, now, hours);
       return share === null
         ? []
         : [{ used: m.window.usedPercent, elapsed: share, weight: weightOf.get(m)! }];
@@ -1024,11 +1030,38 @@ function resetMillis(window: ServerProviderUsageWindow): number | null {
   return Number.isFinite(at) ? at : null;
 }
 
-export function elapsedShare(window: ServerProviderUsageWindow, now: number): number | null {
+function workingMillis(from: number, to: number, hours: UsageWorkingHours): number {
+  const localTime = (daysAhead: number, time: string) => {
+    const date = DateTime.toDate(DateTime.makeUnsafe(from));
+    date.setDate(date.getDate() + daysAhead);
+    date.setHours(Number(time.slice(0, 2)), Number(time.slice(3)), 0, 0);
+    return date;
+  };
+  let total = 0;
+  // Yesterday's hours can run past midnight into the range.
+  for (let day = -1; ; day++) {
+    const start = localTime(day, hours.start);
+    if (start.getTime() >= to) return total;
+    if (!hours.weekdays.includes(start.getDay())) continue;
+    const end = localTime(hours.end <= hours.start ? day + 1 : day, hours.end);
+    total += Math.max(0, Math.min(to, end.getTime()) - Math.max(from, start.getTime()));
+  }
+}
+
+/** With `hours`, counts only working time, unless the window contains none. */
+export function elapsedShare(
+  window: ServerProviderUsageWindow,
+  now: number,
+  hours: UsageWorkingHours | null = null,
+): number | null {
   const resetsAt = resetMillis(window);
   if (resetsAt === null || window.windowDurationMins === undefined) return null;
   const length = window.windowDurationMins * MINUTE;
   if (length <= 0) return null;
+  const working = hours ? workingMillis(resetsAt - length, resetsAt, hours) : 0;
+  if (hours && working > 0) {
+    return workingMillis(resetsAt - length, Math.min(now, resetsAt), hours) / working;
+  }
   return Math.max(0, Math.min(1, (length - (resetsAt - now)) / length));
 }
 
@@ -1036,15 +1069,20 @@ export function elapsedShare(window: ServerProviderUsageWindow, now: number): nu
 export function paceRemainingPercent(
   window: ServerProviderUsageWindow,
   now: number,
+  hours: UsageWorkingHours | null = null,
 ): number | null {
-  const elapsed = elapsedShare(window, now);
+  const elapsed = elapsedShare(window, now, hours);
   return elapsed === null ? null : Math.round((1 - elapsed) * 100);
 }
 
 export type LimitPace = "ahead" | "on" | "under";
 
-export function paceOf(window: ServerProviderUsageWindow, now: number): LimitPace | null {
-  const elapsed = elapsedShare(window, now);
+export function paceOf(
+  window: ServerProviderUsageWindow,
+  now: number,
+  hours: UsageWorkingHours | null = null,
+): LimitPace | null {
+  const elapsed = elapsedShare(window, now, hours);
   return elapsed === null ? null : paceOfShares(window.usedPercent, elapsed);
 }
 

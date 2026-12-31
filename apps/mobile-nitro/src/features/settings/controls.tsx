@@ -2,10 +2,11 @@ import { Platform } from "nitro-ui-core";
 import { msg, type Msg } from "gt-i18n";
 import type { ScopedSwitch } from "@t3tools/client-runtime/scoped-switch";
 import { plainTypedText } from "@t3tools/client-runtime/typed-text";
+import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { type RefreshControl, Text, TextInput, View } from "nitro-ui-renderer";
 
-import { useMessages } from "../../i18n/messages.ts";
+import { useLocale, useMessages } from "../../i18n/messages.ts";
 import { useSlow } from "../../lib/useSlow.ts";
 import { ActivityIndicator } from "../../ui/ActivityIndicator.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -17,6 +18,7 @@ import { Switch } from "../../ui/Switch.tsx";
 import { rem, useTextRoles } from "../../ui/typography.ts";
 import { useTheme } from "../../ui/theme.ts";
 import { alert } from "../../ui/uikit.ts";
+import { DAYS } from "./scheduledTaskForm.ts";
 
 export const NOT_AVAILABLE_YET = msg("Not available yet");
 
@@ -750,6 +752,43 @@ export function ValueRow(props: {
     content
   ) : (
     <Pressable onPress={props.onPress}>{content}</Pressable>
+  );
+}
+
+/** Every weekday as a pill, filled when picked. */
+export function WeekdaysRow(props: {
+  readonly weekdays: ReadonlyArray<number>;
+  readonly onToggle: (day: number) => void;
+}) {
+  const theme = useTheme();
+  const locale = useLocale();
+  return (
+    <View
+      layout={{
+        flexDirection: "row",
+        justifyContent: "space-between",
+        paddingLeft: 14,
+        paddingRight: 14,
+        paddingTop: 8,
+        paddingBottom: 12,
+      }}
+    >
+      {DAYS.map((day) => {
+        const on = props.weekdays.includes(day);
+        return (
+          <Pressable
+            key={day}
+            onPress={() => props.onToggle(day)}
+            layout={{ width: 40, height: 32, justifyContent: "center", alignItems: "center" }}
+            style={{ background: on ? theme.primary : theme.screen, cornerRadius: 16 }}
+          >
+            <Text fontSize={13} color={on ? theme.primaryForeground : theme.secondary}>
+              {weekdayShortLabel(day, locale)}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 

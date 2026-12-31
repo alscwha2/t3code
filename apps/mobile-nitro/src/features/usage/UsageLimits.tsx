@@ -200,6 +200,7 @@ function PoolWindowRow(props: {
 }) {
   const { pool, now } = props;
   const showUsed = useAtomValue(preferencesAtom, (preferences) => preferences.usageLimitsShowUsed);
+  const hours = useAtomValue(preferencesAtom, (preferences) => preferences.usageWorkingHours);
   const theme = useTheme();
   const m = useMessages();
   const navigation = useNavigation<StackNavigationProp<UsageRoutes>>();
@@ -250,7 +251,7 @@ function PoolWindowRow(props: {
           const refillPercent = window.resetsAt
             ? Math.min(100 - remaining, member.refillPercent)
             : 0;
-          const timeLeft = paceRemainingPercent(window, now);
+          const timeLeft = paceRemainingPercent(window, now, hours);
           const fill = (
             <>
               {displayed > 0 ? (
@@ -617,6 +618,7 @@ export function useUsageLimitBlocks(props: {
   readonly selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null;
 }): readonly { readonly key: string; readonly node: ReactNode; readonly signature: string }[] {
   const { enabled, now, failedLabels, selectedEnvironmentIds } = props;
+  const hours = useAtomValue(preferencesAtom, (preferences) => preferences.usageWorkingHours);
   const theme = useTheme();
   const m = useMessages();
   const presentations = useAtomValue(
@@ -629,7 +631,7 @@ export function useUsageLimitBlocks(props: {
   return useMemo(() => {
     if (!enabled) return [];
     const selected = selectPresentations(presentations, selectedEnvironmentIds);
-    const pools = collectLimitPools(collectLimitAccounts(selected), now);
+    const pools = collectLimitPools(collectLimitAccounts(selected), now, hours);
     const quotaSources = collectHttpQuotaSources(selected);
     const notices = collectLimitNotices(selected, m);
     const externalLinks = collectExternalUsageLinks(selected, m);
@@ -699,6 +701,7 @@ export function useUsageLimitBlocks(props: {
     presentations,
     selectedEnvironmentIds,
     now,
+    hours,
     m,
     failedLabels,
     theme.secondary,

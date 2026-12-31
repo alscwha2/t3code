@@ -12,7 +12,6 @@ import {
   cannotInheritWebhookSettings,
 } from "@t3tools/client-runtime/scheduled-task-webhook";
 import { nextLocalHour } from "@t3tools/client-runtime/scheduled-task-time-zone";
-import { weekdayShortLabel } from "@t3tools/client-runtime/weekday-label";
 import { scheduledTaskDefaultModel } from "@t3tools/client-runtime/scheduled-task-model";
 import {
   SCHEDULED_TASK_TEMPLATES,
@@ -76,7 +75,7 @@ import { useTheme } from "../../ui/theme.ts";
 import { copyText, pickDate, showAlert } from "../../ui/uikit.ts";
 import { openModelPickerForDraft, RUNTIME_MODE_CHOICES } from "../modelPicker/ModelPicker.tsx";
 import { buildModelOptions, findModelOption } from "../modelPicker/modelOptions.ts";
-import { ActionRow, Note, SettingsPage, TextBlock, ValueRow } from "./controls.tsx";
+import { ActionRow, Note, SettingsPage, TextBlock, ValueRow, WeekdaysRow } from "./controls.tsx";
 import { EllipsisMenu } from "./EllipsisMenu.tsx";
 import { type SettingsTarget, settingsTargetsAtom } from "./EnvironmentPicker.tsx";
 import {
@@ -94,7 +93,6 @@ import {
   type ScheduledTaskDraft,
 } from "./scheduledTaskDraft.ts";
 import {
-  DAYS,
   describeSchedule,
   formatNextScheduledTaskRun,
   formatRunAtDate,
@@ -467,7 +465,6 @@ function ScheduledTaskEditor(props: {
   readonly template?: ScheduledTaskTemplate | undefined;
 }) {
   const m = useMessages();
-  const locale = useLocale();
   const theme = useTheme();
   const navigation = useNavigation<Navigation>();
   const targets = useAtomValue(settingsTargetsAtom);
@@ -1159,47 +1156,20 @@ function ScheduledTaskEditor(props: {
               disabled={disabled}
               onChange={(timeOfDay) => updateSchedule({ timeOfDay: timeOfDay.trim() })}
             />
-            <View
+            <WeekdaysRow
               key="days"
-              layout={{
-                flexDirection: "row",
-                justifyContent: "space-between",
-                paddingLeft: 14,
-                paddingRight: 14,
-                paddingTop: 8,
-                paddingBottom: 12,
+              weekdays={draft.schedule.weekdays}
+              onToggle={(day) => {
+                if (disabled) return;
+                updateDraft((current) => ({
+                  ...current,
+                  schedule: {
+                    ...current.schedule,
+                    weekdays: toggleWeekday(current.schedule.weekdays, day),
+                  },
+                }));
               }}
-            >
-              {DAYS.map((day) => {
-                const on = draft.schedule.weekdays.includes(day);
-                return (
-                  <Pressable
-                    key={day}
-                    onPress={() => {
-                      if (disabled) return;
-                      updateDraft((current) => ({
-                        ...current,
-                        schedule: {
-                          ...current.schedule,
-                          weekdays: toggleWeekday(current.schedule.weekdays, day),
-                        },
-                      }));
-                    }}
-                    layout={{
-                      width: 40,
-                      height: 32,
-                      justifyContent: "center",
-                      alignItems: "center",
-                    }}
-                    style={{ background: on ? theme.primary : theme.screen, cornerRadius: 16 }}
-                  >
-                    <Text fontSize={13} color={on ? theme.primaryForeground : theme.secondary}>
-                      {weekdayShortLabel(day, locale)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            />
           </>
         ) : draft.schedule.mode === "once" ? (
           <ValueRow

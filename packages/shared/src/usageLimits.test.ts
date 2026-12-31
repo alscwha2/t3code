@@ -3,6 +3,7 @@ import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/provi
 import type { ServerProvider } from "@t3tools/contracts/server";
 import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts/settings";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -239,6 +240,38 @@ describe("pace", () => {
     expect(paceOf(window, now)).toBe("under");
     expect(paceOf({ ...window, usedPercent: 62 }, now)).toBe("on");
     expect(paceOf({ ...window, usedPercent: 80 }, now)).toBe("ahead");
+  });
+
+  // Local time, so the results hold in every zone. 2026-09-07 is a Monday.
+  const local = (day: number, hour: number) =>
+    Date.parse(`2026-09-${String(day).padStart(2, "0")}T${String(hour).padStart(2, "0")}:00:00`);
+  const windowBetween = (from: number, to: number, usedPercent: number) => ({
+    ...window,
+    usedPercent,
+    windowDurationMins: (to - from) / 60_000,
+    resetsAt: DateTime.formatIso(DateTime.makeUnsafe(to)),
+  });
+  const hours = { weekdays: [1, 2, 3, 4, 5], start: "08:00", end: "18:00" };
+
+  it("counts only working hours when they are set", () => {
+    const weekly = windowBetween(local(7, 8), local(14, 8), 55);
+    const wednesdayEvening = local(9, 18);
+    expect(paceOf(weekly, wednesdayEvening)).toBe("ahead");
+    expect(elapsedShare(weekly, wednesdayEvening, hours)).toBeCloseTo(0.6);
+    expect(paceOf(weekly, wednesdayEvening, hours)).toBe("on");
+    expect(paceRemainingPercent(weekly, local(12, 12), hours)).toBe(0);
+    expect(elapsedShare(weekly, local(20, 0), hours)).toBe(1);
+  });
+
+  it("carries an overnight shift past midnight and out of its weekday", () => {
+    const nights = { weekdays: [5], start: "22:00", end: "06:00" };
+    const saturday = windowBetween(local(12, 0), local(13, 0), 0);
+    expect(elapsedShare(saturday, local(12, 3), nights)).toBeCloseTo(0.5);
+  });
+
+  it("falls back to all hours for a window without working time", () => {
+    const saturdaySession = windowBetween(local(12, 10), local(12, 15), 0);
+    expect(elapsedShare(saturdaySession, local(12, 12), hours)).toBeCloseTo(0.4);
   });
 });
 
