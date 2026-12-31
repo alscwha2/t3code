@@ -192,15 +192,19 @@ export function toggleWeekday(weekdays: ReadonlyArray<number>, day: number): Rea
     : [...weekdays, day].sort((left, right) => left - right);
 }
 
+// Hermes takes milliseconds to build a formatter, and a time menu formats dozens of times.
+let timeFormatter: Intl.DateTimeFormat | undefined;
+
 // A stored wall time names no date or zone, so format it in UTC where nothing can shift it.
 export function formatTime(value: string): string {
   const [hours, minutes] = value.split(":").map(Number);
   if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return value;
-  return new Date(Date.UTC(2000, 0, 1, hours ?? 9, minutes ?? 0)).toLocaleTimeString([], {
+  timeFormatter ??= new Intl.DateTimeFormat([], {
     hour: "numeric",
     minute: "2-digit",
     timeZone: "UTC",
   });
+  return timeFormatter.format(Date.UTC(2000, 0, 1, hours ?? 9, minutes ?? 0));
 }
 
 export function formatRunAtDate(value: Date): string {
