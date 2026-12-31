@@ -1,4 +1,4 @@
-import { usageLimitsShowUsedAtom } from "../../state/preferences";
+import { usageLimitsShowUsedAtom, usageWorkingHoursAtom } from "../../state/preferences";
 import { environmentIdsKey, resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
 import * as Dialog from "../../components/ui/Dialog";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -65,11 +65,12 @@ function WindowRow(props: {
 }) {
   const { window, now } = props;
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
+  const hours = useAtomValue(usageWorkingHoursAtom);
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
-  const timeLeft = paceRemainingPercent(window, now);
+  const timeLeft = paceRemainingPercent(window, now, hours);
   const tick = timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed);
-  const pace = paceOf(window, now);
+  const pace = paceOf(window, now, hours);
   const m = useMessages();
   const resetsIn = resetLabels(window, now, m)?.full;
   const [barWidth, setBarWidth] = useState(0);

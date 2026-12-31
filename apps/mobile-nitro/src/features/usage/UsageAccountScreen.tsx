@@ -171,6 +171,7 @@ export function ResetCredits(props: {
 
 export function UsageAccountScreen() {
   const showUsed = useAtomValue(preferencesAtom, (preferences) => preferences.usageLimitsShowUsed);
+  const hours = useAtomValue(preferencesAtom, (preferences) => preferences.usageWorkingHours);
   const theme = useTheme();
   const m = useMessages();
   const { accountKey, windowId, windowKind, environmentIds } = useRoute()
@@ -184,11 +185,11 @@ export function UsageAccountScreen() {
   );
   const accounts = collectLimitAccounts(selected);
   const account = accounts.find((candidate) => candidate.key === accountKey);
-  const pool = collectLimitPools(accounts, now)
+  const pool = collectLimitPools(accounts, now, hours)
     .find((candidate) => candidate.driver === account?.driver)
     ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
   const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
-  const evenPace = window ? paceRemainingPercent(window, now) : null;
+  const evenPace = window ? paceRemainingPercent(window, now, hours) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
 
   return (

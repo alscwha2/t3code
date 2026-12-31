@@ -7,6 +7,7 @@ import type {
   UsageLimitSourceSnapshots,
 } from "@t3tools/contracts/providerUsageLimits";
 import type { ServerProvider } from "@t3tools/contracts/server";
+import type { UsageWorkingHours } from "@t3tools/contracts/settings";
 import {
   type LimitPace,
   type LimitPoolMember,
@@ -16,7 +17,7 @@ import {
   remainingPercent,
   usageLimitDisplayPercent,
 } from "@t3tools/shared/usageLimits";
-import { formatDuration, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
+import { formatDuration, formatPaceLeft, limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import * as Arr from "effect/Array";
 import * as Schema from "effect/Schema";
@@ -103,10 +104,18 @@ export function ThreadDetailsUsage({
     cwd,
   );
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const hours = useClientSettings((settings) => settings.usageWorkingHours);
   const limitsRef = useRef<HTMLDivElement>(null);
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
-  const resolved = resolveThreadDetailsLimits(providerInstanceId, model, providers, sources, now);
+  const resolved = resolveThreadDetailsLimits(
+    providerInstanceId,
+    model,
+    providers,
+    sources,
+    now,
+    hours,
+  );
   const quotas = resolveThreadHttpQuotas(providerInstanceId, sources);
 
   const provider = providers.find((entry) => entry.instanceId === providerInstanceId);
@@ -128,7 +137,7 @@ export function ThreadDetailsUsage({
   ).map(([key, group]) => {
     const limits = group.map(({ key, window }) => ({
       key,
-      reading: limitReading(window, now, showUsed),
+      reading: limitReading(window, now, showUsed, hours),
     }));
     // Only native Claude windows use seven_day to distinguish the general allowance.
     const { driver, accountLabel } = group[0];
@@ -274,7 +283,7 @@ export function ThreadDetailsUsage({
                 <div className="mx-px flex flex-wrap gap-x-3 gap-y-1 px-2.5 pt-0.5">
                   {limits.flatMap(({ key, reading }) => {
                     const { weeklyMembers } = reading;
-                    const props = { anchor: limitsRef, now, showUsed, accountLabel };
+                    const props = { anchor: limitsRef, now, showUsed, hours, accountLabel };
                     if (!weeklyMembers) {
                       return <LimitRow key={key} {...props} reading={reading} />;
                     }
@@ -283,7 +292,7 @@ export function ThreadDetailsUsage({
                         key={JSON.stringify([key, member.account.key])}
                         {...props}
                         member={member}
-                        reading={limitReading(member.window, now, showUsed)}
+                        reading={limitReading(member.window, now, showUsed, hours)}
                       />
                     ));
                   })}
@@ -446,6 +455,7 @@ function limitReading(
   window: ServerProviderUsageWindow | LimitPoolWindow,
   now: number,
   showUsed: boolean,
+  hours: UsageWorkingHours | null,
 ) {
   const pool = "members" in window ? window : null;
   const weeklyMembers =
@@ -459,13 +469,18 @@ function limitReading(
     left = Math.round(100 - used / weeklyMembers.length);
   }
   const displayed = usageLimitDisplayPercent(left, showUsed);
-  const pace = pool ? pool.pace : paceOf(window, now);
-  const timeLeft = pool ? pool.paceRemainingPercent : paceRemainingPercent(window, now);
+  const pace = pool ? pool.pace : paceOf(window, now, hours);
+  const timeLeft = pool ? pool.paceRemainingPercent : paceRemainingPercent(window, now, hours);
   const next = pool && nextPoolReset(pool, now);
   // A pooled limit can be ahead on average but refill before it runs out.
-  const untilReset = pool ? next && paceRemainingPercent(next.member.window, now) : timeLeft;
+  const resetting = pool ? next?.member.window : window;
   const ahead =
-    pace === "ahead" && left > 0 && untilReset !== null && left < untilReset && untilReset < 100;
+    pace === "ahead" &&
+    left > 0 &&
+    !!resetting &&
+    left < (paceRemainingPercent(resetting, now, hours) ?? 0) &&
+    // By the clock, since working time stays at 100% until the first shift.
+    (paceRemainingPercent(resetting, now) ?? 100) < 100;
   const tone = limitTone(left, ahead);
   return { window, pool, weeklyMembers, left, displayed, pace, timeLeft, next, ahead, tone };
 }
@@ -485,6 +500,7 @@ function LimitRow({
   now,
   accountLabel,
   showUsed,
+  hours,
 }: {
   readonly anchor: RefObject<HTMLDivElement | null>;
   readonly reading: ReturnType<typeof limitReading>;
@@ -492,6 +508,7 @@ function LimitRow({
   readonly now: number;
   readonly accountLabel: string | undefined;
   readonly showUsed: boolean;
+  readonly hours: UsageWorkingHours | null;
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -517,7 +534,7 @@ function LimitRow({
       : null;
   const timing = [
     pace && timeLeft !== null
-      ? `${m(PACE_LABEL[pace])} · ${gt`${{ timeLeft }}% of the window left`}`
+      ? `${m(PACE_LABEL[pace])} · ${formatPaceLeft(timeLeft, hours, showUsed, m)}`
       : null,
     reset
       ? accounts > 1 && next

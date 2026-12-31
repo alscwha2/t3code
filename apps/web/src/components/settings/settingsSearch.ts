@@ -964,6 +964,12 @@ const SETTINGS_ROWS = [
     searchTerms: [msg("usage limits bars direction used remaining quota percent")],
   },
   {
+    id: "usage-working-hours",
+    title: msg("Working hours"),
+    to: "/settings/general",
+    searchTerms: [msg("usage limits pace schedule work days weekdays weekend quota")],
+  },
+  {
     id: "time-format",
     title: msg("Time format"),
     to: "/settings/general",
@@ -1868,7 +1874,10 @@ const SETTINGS_SUBSECTIONS = {
       "quit-confirmation",
     ],
   },
-  display: { title: msg("Display"), rows: ["usage-limits-show-used", "language", "time-format"] },
+  display: {
+    title: msg("Display"),
+    rows: ["usage-limits-show-used", "usage-working-hours", "language", "time-format"],
+  },
   composer: {
     title: msg("Composer"),
     rows: [

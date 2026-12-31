@@ -4,6 +4,7 @@ import type {
   ServerProviderUsageLimits,
   ServerProviderUsageWindow,
 } from "@t3tools/contracts/providerUsageLimits";
+import type { UsageWorkingHours } from "@t3tools/contracts/settings";
 import { mSource, msg, plural, part, type Msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
@@ -16,6 +17,7 @@ import {
   limitsNotice as limitsNoticeWith,
   type ResetCreditChoice,
   resetCountdown,
+  usageLimitDisplayPercent,
 } from "./usageLimits.ts";
 
 const MINUTE = 60_000;
@@ -82,6 +84,21 @@ export function collectLimitNotices(
   resolve: M = mSource,
 ): readonly string[] {
   return collectLimitNoticesWith(presentations, limitNoticeCopy(resolve));
+}
+
+/**
+ * Working hours make "of the window left" untrue, so say where the pace mark sits instead.
+ * @public
+ */
+export function formatPaceLeft(
+  timeLeft: number,
+  hours: UsageWorkingHours | null,
+  showUsed: boolean,
+  resolve: M = mSource,
+): string {
+  return hours
+    ? resolve(msg`even pace ${{ percent: usageLimitDisplayPercent(timeLeft, showUsed) }}%`)
+    : resolve(msg`${{ timeLeft }}% of the window left`);
 }
 
 /** @public */

@@ -41,17 +41,26 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
-import { formatResetsIn, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
+import {
+  formatPaceLeft,
+  formatResetsIn,
+  resetCreditChoices,
+} from "@t3tools/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-const PACE: Record<LimitPace, { readonly label: string; readonly icon: typeof GaugeIcon }> = {
+const PACE: Record<
+  LimitPace,
+  { readonly label: string; readonly short: string; readonly icon: typeof GaugeIcon }
+> = {
   ahead: {
+    short: msg("Ahead of pace"),
     label: msg("Ahead of pace: spending faster than the window elapses"),
     icon: TrendingUpIcon,
   },
-  on: { label: msg("On pace with the window"), icon: GaugeIcon },
+  on: { short: msg("On pace"), label: msg("On pace with the window"), icon: GaugeIcon },
   under: {
+    short: msg("Under pace"),
     label: msg("Under pace: headroom left for the rest of the window"),
     icon: TrendingDownIcon,
   },
@@ -67,16 +76,12 @@ export function barColor(driver: ServerProvider["driver"]): string {
 export function PaceIcon({ pace }: { readonly pace: LimitPace }) {
   const Icon = PACE[pace].icon;
   const m = useMessages();
+  const hours = useClientSettings((settings) => settings.usageWorkingHours);
+  const label = m(hours ? PACE[pace].short : PACE[pace].label);
   return (
     <SharedTooltipTrigger
-      render={
-        <span
-          role="img"
-          aria-label={m(PACE[pace].label)}
-          className="inline-flex text-muted-foreground"
-        />
-      }
-      label={m(PACE[pace].label)}
+      render={<span role="img" aria-label={label} className="inline-flex text-muted-foreground" />}
+      label={label}
     >
       <Icon className="size-3.5" aria-hidden />
     </SharedTooltipTrigger>
@@ -134,9 +139,10 @@ function WindowBar({
   const gt = useGT();
   const m = useMessages();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const hours = useClientSettings((settings) => settings.usageWorkingHours);
   const remaining = remainingPercent(window);
   const displayed = usageLimitDisplayPercent(remaining, showUsed);
-  const timeLeft = paceRemainingPercent(window, now);
+  const timeLeft = paceRemainingPercent(window, now, hours);
   const [barRef, paceMark] = usePaceMark(
     timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
   );
@@ -145,21 +151,32 @@ function WindowBar({
     ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
     : null;
   const label = window.label;
-  const summary = showUsed
-    ? timeLeft === null
-      ? resetsIn
-        ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ resetsIn }}`
-        : gt`${{ label }}: ${{ used: displayed }}% used`
-      : resetsIn
-        ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
-        : gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left`
-    : timeLeft === null
-      ? resetsIn
-        ? gt`${{ label }}: ${{ remaining }}% left, ${{ resetsIn }}`
-        : gt`${{ label }}: ${{ remaining }}% left`
-      : resetsIn
-        ? gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
-        : gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left`;
+  const evenPace = hours && timeLeft !== null ? formatPaceLeft(timeLeft, hours, showUsed, m) : null;
+  const summary = evenPace
+    ? [
+        showUsed
+          ? gt`${{ label }}: ${{ used: displayed }}% used`
+          : gt`${{ label }}: ${{ remaining }}% left`,
+        evenPace,
+        resetsIn,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : showUsed
+      ? timeLeft === null
+        ? resetsIn
+          ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ used: displayed }}% used`
+        : resetsIn
+          ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left`
+      : timeLeft === null
+        ? resetsIn
+          ? gt`${{ label }}: ${{ remaining }}% left, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ remaining }}% left`
+        : resetsIn
+          ? gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left`;
 
   return (
     <SharedTooltipTrigger
@@ -177,12 +194,13 @@ function WindowBar({
           <div className="flex flex-col gap-0.5">
             <span className="text-foreground">
               {showUsed
-                ? timeLeft !== null
+                ? timeLeft !== null && !evenPace
                   ? gt`${{ used: displayed }}% used · ${{ timeLeft }}% of the window left`
                   : gt`${{ used: displayed }}% used`
-                : timeLeft !== null
+                : timeLeft !== null && !evenPace
                   ? gt`${{ remaining }}% left · ${{ timeLeft }}% of the window left`
                   : gt`${{ remaining }}% left`}
+              {evenPace ? ` · ${evenPace}` : null}
             </span>
             {timeLeft !== null ? (
               <span className="text-muted-foreground">
@@ -235,6 +253,7 @@ export function LimitWindows({
   readonly compact?: boolean;
 }) {
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
+  const hours = useClientSettings((settings) => settings.usageWorkingHours);
   const color = normalizeProviderAccentColor(accentColor) ?? barColor(driver);
   const gt = useGT();
   const m = useMessages();
@@ -247,7 +266,7 @@ export function LimitWindows({
       }
     >
       {windows.map((window) => {
-        const pace = paceOf(window, now);
+        const pace = paceOf(window, now, hours);
         const resetsIn = formatResetsIn(window, now, m);
         return (
           <Fragment key={window.id}>

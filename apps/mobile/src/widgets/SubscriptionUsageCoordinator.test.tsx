@@ -64,6 +64,11 @@ vi.mock("../state/presentation", async () => {
   };
 });
 
+vi.mock("../state/preferences", async () => {
+  const { Atom } = await import("effect/reactivity");
+  return { usageWorkingHoursAtom: Atom.make(null) };
+});
+
 vi.mock("./publishAgentActivityWidget", () => ({
   republishAgentActivityWidget: async () => {
     harness.republishedActivity += 1;

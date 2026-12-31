@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { ToolCallVisibility } from "@t3tools/contracts/settings";
+import { DEFAULT_USAGE_WORKING_HOURS, type ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
   customMobileThemeId,
   findCustomMobileTheme,
@@ -49,9 +49,15 @@ import { MenuChevron, MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { themeFor, useTheme } from "../../ui/theme.ts";
-import { ChoiceMenuRow, Note, ToggleRow } from "./controls.tsx";
+import { ChoiceMenuRow, Note, ToggleRow, WeekdaysRow } from "./controls.tsx";
 import { AddThemeCard, CustomThemeMenu } from "./CustomThemes.tsx";
+import { formatTime, toggleWeekday } from "./scheduledTaskForm.ts";
 import { ThemePreviewPane } from "./ThemePreviewPane.tsx";
+
+const HALF_HOURS = Array.from(
+  { length: 48 },
+  (_, index) => `${String(index >> 1).padStart(2, "0")}:${index % 2 === 0 ? "00" : "30"}`,
+);
 
 const MODES: ReadonlyArray<{ readonly id: ThemePreference; readonly label: string | Msg }> = [
   { id: "auto", label: msg({ context: "appearance follows the system" })`System` },
@@ -566,6 +572,7 @@ function TerminalPreview(props: { readonly fontSize: number }) {
 
 export function AppearanceScreen() {
   const preferences = useAtomValue(preferencesAtom);
+  const hours = preferences.usageWorkingHours;
   const preferencesLoaded = useAtomValue(preferencesLoadedAtom);
   const typography = useAppearanceTypography();
   const theme = useTheme();
@@ -781,6 +788,46 @@ export function AppearanceScreen() {
               value={preferencesLoaded ? preferences.usageLimitsShowUsed : null}
               onChange={(usageLimitsShowUsed) => void savePreferences({ usageLimitsShowUsed })}
             />
+            <ToggleRow
+              title={m(msg("Working hours"))}
+              description={m(
+                msg(
+                  "Measure weekly and monthly limit pace over the hours you work, in this device's time zone.",
+                ),
+              )}
+              value={preferencesLoaded ? hours !== null : null}
+              onChange={(on) =>
+                void savePreferences({ usageWorkingHours: on ? DEFAULT_USAGE_WORKING_HOURS : null })
+              }
+            />
+            {hours ? (
+              <>
+                <WeekdaysRow
+                  weekdays={hours.weekdays}
+                  onToggle={(day) => {
+                    const weekdays = toggleWeekday(hours.weekdays, day);
+                    if (weekdays.length > 0) {
+                      void savePreferences({ usageWorkingHours: { ...hours, weekdays } });
+                    }
+                  }}
+                />
+                {(["start", "end"] as const).map((edge) => (
+                  <ChoiceMenuRow
+                    key={edge}
+                    label={
+                      edge === "start"
+                        ? m(msg({ context: "when the working day starts" })`Start`)
+                        : m(msg({ context: "when the working day ends" })`End`)
+                    }
+                    options={HALF_HOURS.map((time) => ({ id: time, title: formatTime(time) }))}
+                    selected={hours[edge]}
+                    onSelect={(time) =>
+                      void savePreferences({ usageWorkingHours: { ...hours, [edge]: time } })
+                    }
+                  />
+                ))}
+              </>
+            ) : null}
           </GroupedSection>
         </>
       ) : null}

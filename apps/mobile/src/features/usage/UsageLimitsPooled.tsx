@@ -1,4 +1,4 @@
-import { usageLimitsShowUsedAtom } from "../../state/preferences";
+import { usageLimitsShowUsedAtom, usageWorkingHoursAtom } from "../../state/preferences";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -19,6 +19,7 @@ import {
   collectExternalUsageLinks,
   collectLimitNotices,
   cursorUsageWindowDetails,
+  formatPaceLeft,
 } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react-native";
 import { type ReactNode, use, useId, useState } from "react";
@@ -227,6 +228,7 @@ function PoolWindowRow({
   readonly wide: boolean;
 }) {
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
+  const hours = useAtomValue(usageWorkingHoursAtom);
   const navigation = useNavigation();
   const gt = useGT();
   const m = useMessages();
@@ -249,7 +251,7 @@ function PoolWindowRow({
     ? refillLabel(nextRefill.member.window, now, nextRefill.restoresPercent, m)
     : null;
   const reset = refill ?? (single && resetLabels(single.window, now, m)?.full);
-  const timeLeft = single ? paceRemainingPercent(single.window, now) : null;
+  const timeLeft = single ? paceRemainingPercent(single.window, now, hours) : null;
   const quotaLabel = showUsed
     ? gt`${{ used: usageLimitDisplayPercent(pool.remainingPercent, true) }}% used`
     : gt`${{ remaining: pool.remainingPercent }}% left`;
@@ -309,7 +311,7 @@ function PoolWindowRow({
           label === null ? null : (label ?? pool.label),
           description,
           quotaLabel,
-          timeLeft === null ? null : gt`${{ timeLeft }}% of the window left`,
+          timeLeft === null ? null : formatPaceLeft(timeLeft, hours, showUsed, m),
           reset,
           pool.pace && m(PACE_LABEL[pool.pace]),
         ]
@@ -339,22 +341,25 @@ function PoolWindowRow({
         const { account, window } = member;
         const remaining = remainingPercent(window);
         const used = usageLimitDisplayPercent(remaining, true);
-        const timeLeft = paceRemainingPercent(window, now);
+        const timeLeft = paceRemainingPercent(window, now, hours);
         const credits = account.limits.resetCredits?.availableCount ?? 0;
         const resetsIn = resetLabels(window, now, m)?.compact;
         return (
           <Pressable
             key={account.key}
             accessibilityRole="button"
-            accessibilityLabel={
+            accessibilityLabel={[
               showUsed
-                ? timeLeft === null
+                ? timeLeft === null || hours
                   ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used`
                   : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${{ timeLeft }}% of the window left`
-                : timeLeft === null
+                : timeLeft === null || hours
                   ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left`
-                  : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${{ timeLeft }}% of the window left`
-            }
+                  : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${{ timeLeft }}% of the window left`,
+              timeLeft !== null && hours ? formatPaceLeft(timeLeft, hours, showUsed, m) : null,
+            ]
+              .filter(Boolean)
+              .join(", ")}
             accessibilityHint={gt`Show account details`}
             onPress={() => openAccount(account)}
             className={wide ? "h-9 min-w-0 flex-1 rounded-md" : "h-7 min-w-0 flex-1 rounded-md"}
@@ -572,6 +577,7 @@ export function UsageLimitsSection({
   readonly wide?: boolean;
 }) {
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
+  const hours = useAtomValue(usageWorkingHoursAtom);
   const presentations = useAtomValueWhileVisible(
     environmentPresentations.presentationsWithProvidersAtom,
     use(NativeWorkspaceTabActivityContext)?.active ?? true,
@@ -580,7 +586,7 @@ export function UsageLimitsSection({
     selectedEnvironmentIds === null
       ? presentations
       : new Map([...presentations].filter(([id]) => selectedEnvironmentIds.has(id)));
-  const pools = collectLimitPools(collectLimitAccounts(selected), now);
+  const pools = collectLimitPools(collectLimitAccounts(selected), now, hours);
   const quotaSources = collectHttpQuotaSources(selected);
   const m = useMessages();
   const notices = collectLimitNotices(selected, m);
@@ -752,6 +758,7 @@ type AccountScreenProps = StaticScreenProps<{
 export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
   const insets = useSafeAreaInsets();
   const showUsed = useAtomValue(usageLimitsShowUsedAtom) === true;
+  const hours = useAtomValue(usageWorkingHoursAtom);
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const { accountKey, windowId, windowKind, environmentIds } = route.params;
   const now = useNowMinuteMs();
@@ -763,11 +770,11 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
       : new Map([...presentations].filter(([id]) => selectedIds.has(id)));
   const accounts = collectLimitAccounts(selected);
   const account = accounts.find((candidate) => candidate.key === accountKey);
-  const pool = collectLimitPools(accounts, now)
+  const pool = collectLimitPools(accounts, now, hours)
     .find((candidate) => candidate.driver === account?.driver)
     ?.windows.find((candidate) => candidate.id === windowId && candidate.kind === windowKind);
   const window = pool?.members.find((member) => member.account.key === accountKey)?.window;
-  const evenPace = window ? paceRemainingPercent(window, now) : null;
+  const evenPace = window ? paceRemainingPercent(window, now, hours) : null;
   const reset = pool?.resets.find((candidate) => candidate.member.account.key === accountKey);
   const [revealed, setRevealed] = useState(false);
   const gt = useGT();

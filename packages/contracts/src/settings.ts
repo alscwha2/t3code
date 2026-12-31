@@ -131,6 +131,7 @@ export const SnoozePresetDay = Schema.Literals([
   "sunday",
 ]);
 export type SnoozePresetDay = typeof SnoozePresetDay.Type;
+const LocalTime = Schema.String.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/));
 /** `after` wakes a fixed time from now. `at` wakes at a local time; a weekday is its next occurrence after today. */
 export const SnoozePresetSetting = Schema.Union([
   Schema.Struct({
@@ -140,7 +141,7 @@ export const SnoozePresetSetting = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("at"),
     day: SnoozePresetDay,
-    time: Schema.String.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/)),
+    time: LocalTime,
   }),
 ]);
 export type SnoozePresetSetting = typeof SnoozePresetSetting.Type;
@@ -462,6 +463,19 @@ const SavedTelemetryTier = Schema.Unknown.pipe(
   Schema.withDecodingDefault(Effect.succeed(DEFAULT_TELEMETRY_TIER)),
 );
 
+/** Hours in the device's time zone. 0 is Sunday. An `end` at or before `start` is on the next day. */
+export const UsageWorkingHours = Schema.Struct({
+  weekdays: Schema.Array(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 6 }))),
+  start: LocalTime,
+  end: LocalTime,
+});
+export type UsageWorkingHours = typeof UsageWorkingHours.Type;
+export const DEFAULT_USAGE_WORKING_HOURS: UsageWorkingHours = {
+  weekdays: [1, 2, 3, 4, 5],
+  start: "09:00",
+  end: "17:00",
+};
+
 export const ClientSettingsSchema = Schema.Struct({
   notificationMode: NotificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed("off" as const)),
@@ -481,6 +495,9 @@ export const ClientSettingsSchema = Schema.Struct({
     Schema.withDecodingDefault(Effect.succeed("chat" as const)),
   ),
   usageLimitsShowUsed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  usageWorkingHours: Schema.NullOr(UsageWorkingHours).pipe(
+    Schema.withDecodingDefault(Effect.succeed(null)),
+  ),
   effortDisplay: EffortDisplay.pipe(Schema.withDecodingDefault(Effect.succeed("label" as const))),
   loadBalancingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   loadBalancingWeights: LoadBalancingWeights.pipe(Schema.withDecodingDefault(Effect.succeed({}))),

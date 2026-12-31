@@ -162,9 +162,10 @@ export function SubscriptionUsage(props: SubscriptionUsageProps, environment: Wi
 
   const low = (remaining: number) => remaining <= 10;
   const timeLeft = (account: WidgetLimitAccount) =>
-    account.resetsAt && account.durationMs
+    account.workingTimeLeft ??
+    (account.resetsAt && account.durationMs
       ? Math.max(0, Math.min(1, (account.resetsAt - now) / account.durationMs))
-      : null;
+      : null);
   const paceArrow = (accounts: WidgetLimitAccount[]) => {
     const timed = accounts.flatMap((account) => {
       const left = timeLeft(account);

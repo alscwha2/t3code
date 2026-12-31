@@ -168,6 +168,7 @@ describe("decodePreferences", () => {
       resizeImageAttachments: false,
       openThreadsAtLastUserMessage: true,
       usageLimitsShowUsed: true,
+      usageWorkingHours: { weekdays: [1, 2], start: "08:00", end: "18:00" },
     } as const;
     expect(decodePreferences(encodePreferences(preferences))).toEqual(preferences);
   });
