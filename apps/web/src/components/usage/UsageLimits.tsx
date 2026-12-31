@@ -49,13 +49,18 @@ import {
 import { PROVIDER_PRESENTATION } from "./usageProviders";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
-const PACE: Record<LimitPace, { readonly label: string; readonly icon: typeof GaugeIcon }> = {
+const PACE: Record<
+  LimitPace,
+  { readonly label: string; readonly short: string; readonly icon: typeof GaugeIcon }
+> = {
   ahead: {
+    short: msg("Ahead of pace"),
     label: msg("Ahead of pace: spending faster than the window elapses"),
     icon: TrendingUpIcon,
   },
-  on: { label: msg("On pace with the window"), icon: GaugeIcon },
+  on: { short: msg("On pace"), label: msg("On pace with the window"), icon: GaugeIcon },
   under: {
+    short: msg("Under pace"),
     label: msg("Under pace: headroom left for the rest of the window"),
     icon: TrendingDownIcon,
   },
@@ -71,16 +76,12 @@ export function barColor(driver: ServerProvider["driver"]): string {
 export function PaceIcon({ pace }: { readonly pace: LimitPace }) {
   const Icon = PACE[pace].icon;
   const m = useMessages();
+  const hours = useClientSettings((settings) => settings.usageWorkingHours);
+  const label = m(hours ? PACE[pace].short : PACE[pace].label);
   return (
     <SharedTooltipTrigger
-      render={
-        <span
-          role="img"
-          aria-label={m(PACE[pace].label)}
-          className="inline-flex text-muted-foreground"
-        />
-      }
-      label={m(PACE[pace].label)}
+      render={<span role="img" aria-label={label} className="inline-flex text-muted-foreground" />}
+      label={label}
     >
       <Icon className="size-3.5" aria-hidden />
     </SharedTooltipTrigger>
@@ -150,16 +151,32 @@ function WindowBar({
     ? formatUpcomingTimestamp(window.resetsAt, timestampFormat, now, undefined, m)
     : null;
   const label = window.label;
-  const paceLeft = timeLeft === null ? null : formatPaceLeft(timeLeft, hours, showUsed, m);
-  const summary = [
-    showUsed
-      ? gt`${{ label }}: ${{ used: displayed }}% used`
-      : gt`${{ label }}: ${{ remaining }}% left`,
-    paceLeft,
-    resetsIn,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const evenPace = hours && timeLeft !== null ? formatPaceLeft(timeLeft, hours, showUsed, m) : null;
+  const summary = evenPace
+    ? [
+        showUsed
+          ? gt`${{ label }}: ${{ used: displayed }}% used`
+          : gt`${{ label }}: ${{ remaining }}% left`,
+        evenPace,
+        resetsIn,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : showUsed
+      ? timeLeft === null
+        ? resetsIn
+          ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ used: displayed }}% used`
+        : resetsIn
+          ? gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ used: displayed }}% used, ${{ timeLeft }}% of the window left`
+      : timeLeft === null
+        ? resetsIn
+          ? gt`${{ label }}: ${{ remaining }}% left, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ remaining }}% left`
+        : resetsIn
+          ? gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left, ${{ resetsIn }}`
+          : gt`${{ label }}: ${{ remaining }}% left, ${{ timeLeft }}% of the window left`;
 
   return (
     <SharedTooltipTrigger
@@ -176,8 +193,14 @@ function WindowBar({
         <>
           <div className="flex flex-col gap-0.5">
             <span className="text-foreground">
-              {showUsed ? gt`${{ used: displayed }}% used` : gt`${{ remaining }}% left`}
-              {paceLeft ? ` · ${paceLeft}` : null}
+              {showUsed
+                ? timeLeft !== null && !evenPace
+                  ? gt`${{ used: displayed }}% used · ${{ timeLeft }}% of the window left`
+                  : gt`${{ used: displayed }}% used`
+                : timeLeft !== null && !evenPace
+                  ? gt`${{ remaining }}% left · ${{ timeLeft }}% of the window left`
+                  : gt`${{ remaining }}% left`}
+              {evenPace ? ` · ${evenPace}` : null}
             </span>
             {timeLeft !== null ? (
               <span className="text-muted-foreground">

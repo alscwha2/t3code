@@ -82,7 +82,7 @@ function WorkingHoursRows({ disabled }: { readonly disabled: boolean }) {
     <>
       <SettingsSwitchRow
         label={gt`Working hours`}
-        subtitle={gt`Measure usage limit pace over the hours you work, in this device's time zone.`}
+        subtitle={gt`Measure weekly and monthly limit pace over the hours you work, in this device's time zone.`}
         disabled={disabled}
         value={hours !== null}
         onValueChange={(value) =>

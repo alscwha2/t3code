@@ -902,7 +902,9 @@ function WorkingHoursRow() {
     <SettingsRow
       {...setting("usage-working-hours")}
       description={
-        <T>Measure usage limit pace over the hours you work, in this device's time zone.</T>
+        <T>
+          Measure weekly and monthly limit pace over the hours you work, in this device's time zone.
+        </T>
       }
       control={
         <Switch

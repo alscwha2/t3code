@@ -1048,7 +1048,7 @@ function workingMillis(from: number, to: number, hours: UsageWorkingHours): numb
   }
 }
 
-/** With `hours`, counts only working time, unless the window contains none. */
+/** With `hours`, windows of a week or longer count only working time. A session runs out by the clock. */
 export function elapsedShare(
   window: ServerProviderUsageWindow,
   now: number,
@@ -1058,7 +1058,8 @@ export function elapsedShare(
   if (resetsAt === null || window.windowDurationMins === undefined) return null;
   const length = window.windowDurationMins * MINUTE;
   if (length <= 0) return null;
-  const working = hours ? workingMillis(resetsAt - length, resetsAt, hours) : 0;
+  const working =
+    hours && length >= 7 * 24 * 60 * MINUTE ? workingMillis(resetsAt - length, resetsAt, hours) : 0;
   if (hours && working > 0) {
     return workingMillis(resetsAt - length, Math.min(now, resetsAt), hours) / working;
   }

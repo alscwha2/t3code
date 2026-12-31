@@ -1,7 +1,9 @@
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
+import type { UsageWorkingHours } from "@t3tools/contracts/settings";
 import {
   collectLimitAccounts,
   collectLimitPools,
+  paceRemainingPercent,
   remainingPercent,
   type LimitAccount,
   type LimitPoolWindow,
@@ -45,6 +47,8 @@ export interface WidgetLimitAccount {
   resetsAt?: number;
   reset?: string;
   durationMs?: number;
+  /** Share of working time left at the observation, when working hours are set. */
+  workingTimeLeft?: number;
 }
 
 export interface SubscriptionUsageSnapshot {
@@ -117,7 +121,11 @@ function clockLabel(at: number, from: number) {
   );
 }
 
-function widgetAccounts(window: LimitPoolWindow, resolve: MessageResolver): WidgetLimitAccount[] {
+function widgetAccounts(
+  window: LimitPoolWindow,
+  resolve: MessageResolver,
+  hours: UsageWorkingHours | null,
+): WidgetLimitAccount[] {
   const bases = window.columns.map((column) => accountName(column.account, resolve));
   // Redacted initials can collide, and the widget keys segments by name.
   const taken = new Set(bases);
@@ -140,6 +148,7 @@ function widgetAccounts(window: LimitPoolWindow, resolve: MessageResolver): Widg
     const resetsAt = column.window.resetsAt ? Date.parse(column.window.resetsAt) : NaN;
     // A reset at or before the observation already happened.
     const reset = resetsAt > checkedAt;
+    const timeLeft = reset && hours ? paceRemainingPercent(column.window, checkedAt, hours) : null;
     return {
       ...account,
       remaining: remainingPercent(column.window),
@@ -151,6 +160,7 @@ function widgetAccounts(window: LimitPoolWindow, resolve: MessageResolver): Widg
       ...(column.window.windowDurationMins && {
         durationMs: column.window.windowDurationMins * 60_000,
       }),
+      ...(timeLeft !== null && { workingTimeLeft: timeLeft / 100 }),
     };
   });
 }
@@ -217,6 +227,7 @@ function subscriptionUsageProps(
   configuredDrivers: ReadonlySet<string>,
   maxWindowsPerProvider: number,
   resolve: MessageResolver,
+  hours: UsageWorkingHours | null,
 ): SubscriptionUsageSnapshot {
   const pools = collectLimitPools(accounts, now);
   const checked = accounts
@@ -292,7 +303,7 @@ function subscriptionUsageProps(
                     ? resolve(msg`Next reset ${{ time: resetTime(window.resets[0].at) }}`)
                     : resolve(msg`Reset ${{ time: resetTime(window.resets[0].at) }}`)
                   : resolve(msg("Reset time unavailable")),
-                accounts: widgetAccounts(window, resolve),
+                accounts: widgetAccounts(window, resolve, hours),
               }))
             : [],
         };
@@ -305,6 +316,7 @@ export function buildSubscriptionUsageSnapshot(
   url: string,
   maxWindowsPerProvider = 6,
   resolve: MessageResolver = mSource,
+  hours: UsageWorkingHours | null = null,
 ): SubscriptionUsageSnapshot {
   const configuredDrivers = new Set(
     [...presentations.values()].flatMap((presentation) =>
@@ -325,6 +337,7 @@ export function buildSubscriptionUsageSnapshot(
     configuredDrivers,
     maxWindowsPerProvider,
     resolve,
+    hours,
   );
   return {
     ...props,

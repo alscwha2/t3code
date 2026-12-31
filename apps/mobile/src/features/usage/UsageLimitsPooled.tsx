@@ -350,9 +350,13 @@ function PoolWindowRow({
             accessibilityRole="button"
             accessibilityLabel={[
               showUsed
-                ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used`
-                : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left`,
-              timeLeft === null ? null : formatPaceLeft(timeLeft, hours, showUsed, m),
+                ? timeLeft === null || hours
+                  ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used`
+                  : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ used }}% used, ${{ timeLeft }}% of the window left`
+                : timeLeft === null || hours
+                  ? gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left`
+                  : gt`Segment ${{ index: index + 1 }}, ${{ account: accountName(account, m) }}, ${{ remaining }}% left, ${{ timeLeft }}% of the window left`,
+              timeLeft !== null && hours ? formatPaceLeft(timeLeft, hours, showUsed, m) : null,
             ]
               .filter(Boolean)
               .join(", ")}

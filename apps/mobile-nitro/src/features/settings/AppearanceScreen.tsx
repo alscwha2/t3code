@@ -1,9 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import {
-  DEFAULT_USAGE_WORKING_HOURS,
-  type ToolCallVisibility,
-  UsageWorkingHours,
-} from "@t3tools/contracts/settings";
+import { DEFAULT_USAGE_WORKING_HOURS, type ToolCallVisibility } from "@t3tools/contracts/settings";
 import {
   customMobileThemeId,
   findCustomMobileTheme,
@@ -16,7 +12,6 @@ import {
 import type { ThemeDefinition } from "@t3tools/shared/themePalettes";
 import { mixThemePreviewBase } from "@t3tools/shared/themePreview";
 import { msg, type Msg } from "gt-i18n";
-import * as Schema from "effect/Schema";
 import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { Platform } from "nitro-ui-core";
 import { Text, View } from "nitro-ui-renderer";
@@ -54,12 +49,15 @@ import { MenuChevron, MenuOverlay } from "../../ui/MenuButton.tsx";
 import { Pressable } from "../../ui/Pressable.tsx";
 import { ScrollPage } from "../../ui/ScrollPage.tsx";
 import { themeFor, useTheme } from "../../ui/theme.ts";
-import { ChoiceMenuRow, FieldRow, Note, ToggleRow, WeekdaysRow } from "./controls.tsx";
+import { ChoiceMenuRow, Note, ToggleRow, WeekdaysRow } from "./controls.tsx";
 import { AddThemeCard, CustomThemeMenu } from "./CustomThemes.tsx";
-import { toggleWeekday } from "./scheduledTaskForm.ts";
+import { formatTime, toggleWeekday } from "./scheduledTaskForm.ts";
 import { ThemePreviewPane } from "./ThemePreviewPane.tsx";
 
-const isUsageWorkingHours = Schema.is(UsageWorkingHours);
+const HALF_HOURS = Array.from(
+  { length: 48 },
+  (_, index) => `${String(index >> 1).padStart(2, "0")}:${index % 2 === 0 ? "00" : "30"}`,
+);
 
 const MODES: ReadonlyArray<{ readonly id: ThemePreference; readonly label: string | Msg }> = [
   { id: "auto", label: msg({ context: "appearance follows the system" })`System` },
@@ -794,7 +792,7 @@ export function AppearanceScreen() {
               title={m(msg("Working hours"))}
               description={m(
                 msg(
-                  "Measure usage limit pace over the hours you work, in this device's time zone.",
+                  "Measure weekly and monthly limit pace over the hours you work, in this device's time zone.",
                 ),
               )}
               value={preferencesLoaded ? hours !== null : null}
@@ -814,22 +812,18 @@ export function AppearanceScreen() {
                   }}
                 />
                 {(["start", "end"] as const).map((edge) => (
-                  <FieldRow
+                  <ChoiceMenuRow
                     key={edge}
                     label={
                       edge === "start"
                         ? m(msg({ context: "when the working day starts" })`Start`)
                         : m(msg({ context: "when the working day ends" })`End`)
                     }
-                    placeholder={DEFAULT_USAGE_WORKING_HOURS[edge]}
-                    defaultValue={hours[edge]}
-                    verbatim
-                    onChange={(text) => {
-                      const next = { ...hours, [edge]: text.trim().padStart(5, "0") };
-                      if (isUsageWorkingHours(next)) {
-                        void savePreferences({ usageWorkingHours: next });
-                      }
-                    }}
+                    options={HALF_HOURS.map((time) => ({ id: time, title: formatTime(time) }))}
+                    selected={hours[edge]}
+                    onSelect={(time) =>
+                      void savePreferences({ usageWorkingHours: { ...hours, [edge]: time } })
+                    }
                   />
                 ))}
               </>

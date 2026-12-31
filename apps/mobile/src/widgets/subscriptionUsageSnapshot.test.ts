@@ -8,6 +8,7 @@ import {
   usageLimitSourceCheckStamps,
   type ServerProvider,
 } from "@t3tools/contracts/server";
+import { DEFAULT_USAGE_WORKING_HOURS } from "@t3tools/contracts/settings";
 import { UsageLimitSourceId } from "@t3tools/contracts/usageLimitSourceId";
 import { describe, expect, it } from "vite-plus/test";
 import { buildSubscriptionUsageSnapshot } from "./subscriptionUsageSnapshot";
@@ -63,6 +64,26 @@ describe("subscription widget snapshots", () => {
     });
     expect(snapshot.url).toBe(deepLink);
     expect(JSON.stringify(snapshot)).not.toContain("private@example.com");
+  });
+  it("gives the widget the working time left when hours are set", () => {
+    // Saturday to Sunday noon UTC holds no weekday 9 to 5 in any time zone.
+    const weekly = {
+      ...window,
+      id: "weekly",
+      kind: "weekly",
+      windowDurationMins: 7 * 24 * 60,
+      resetsAt: "2026-09-06T12:00:00.000Z",
+    } as const;
+    const build = (hours: typeof DEFAULT_USAGE_WORKING_HOURS | null) =>
+      buildSubscriptionUsageSnapshot(
+        presentations([provider({ usageLimits: { checkedAt, windows: [weekly] } })]),
+        deepLink,
+        undefined,
+        undefined,
+        hours,
+      ).providers[0]?.windows[0]?.accounts?.[0];
+    expect(build(DEFAULT_USAGE_WORKING_HOURS)?.workingTimeLeft).toBe(0);
+    expect(build(null)).not.toHaveProperty("workingTimeLeft");
   });
   it("uses the freshest copy of an account across environments before pooling", () => {
     const input = presentations();

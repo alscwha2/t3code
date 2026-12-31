@@ -219,6 +219,7 @@ function settingsSections(input: {
             msg("Color scheme"),
             msg("Themes"),
             msg({ context: "settings search keyword" })`show usage consumed`,
+            msg("Working hours"),
             msg({ context: "settings search keyword" })`usage limits`,
             msg({ context: "settings search keyword" })`usage bars`,
             msg({ context: "settings search keyword" })`bar direction`,

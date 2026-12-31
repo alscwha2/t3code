@@ -265,13 +265,15 @@ describe("pace", () => {
 
   it("carries an overnight shift past midnight and out of its weekday", () => {
     const nights = { weekdays: [5], start: "22:00", end: "06:00" };
-    const saturday = windowBetween(local(12, 0), local(13, 0), 0);
-    expect(elapsedShare(saturday, local(12, 3), nights)).toBeCloseTo(0.5);
+    const weekly = windowBetween(local(12, 0), local(19, 0), 0);
+    expect(elapsedShare(weekly, local(12, 3), nights)).toBeCloseTo(3 / 8);
+    expect(elapsedShare(weekly, local(18, 22), nights)).toBeCloseTo(6 / 8);
   });
 
-  it("falls back to all hours for a window without working time", () => {
-    const saturdaySession = windowBetween(local(12, 10), local(12, 15), 0);
-    expect(elapsedShare(saturdaySession, local(12, 12), hours)).toBeCloseTo(0.4);
+  it("keeps a session on the clock when hours are set", () => {
+    const session = windowBetween(local(9, 17), local(9, 22), 80);
+    expect(elapsedShare(session, local(9, 18), hours)).toBeCloseTo(0.2);
+    expect(paceOf(session, local(9, 18), hours)).toBe("ahead");
   });
 });
 
