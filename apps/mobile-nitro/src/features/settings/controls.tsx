@@ -760,6 +760,7 @@ export function WeekdaysRow(props: {
   readonly weekdays: ReadonlyArray<number>;
   readonly onToggle: (day: number) => void;
 }) {
+  const m = useMessages();
   const theme = useTheme();
   const locale = useLocale();
   return (
@@ -775,15 +776,25 @@ export function WeekdaysRow(props: {
     >
       {DAYS.map((day) => {
         const on = props.weekdays.includes(day);
+        const title = weekdayShortLabel(day, locale);
         return (
           <Pressable
             key={day}
             onPress={() => props.onToggle(day)}
-            layout={{ width: 40, height: 32, justifyContent: "center", alignItems: "center" }}
+            accessibilityTitle={
+              on ? m(msg`${{ title }} (selected)`) : m(msg`${{ title }} (not selected)`)
+            }
+            layout={{
+              width: 40,
+              flexShrink: 1,
+              height: 32,
+              justifyContent: "center",
+              alignItems: "center",
+            }}
             style={{ background: on ? theme.primary : theme.screen, cornerRadius: 16 }}
           >
             <Text fontSize={13} color={on ? theme.primaryForeground : theme.secondary}>
-              {weekdayShortLabel(day, locale)}
+              {title}
             </Text>
           </Pressable>
         );

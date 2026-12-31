@@ -5,6 +5,7 @@ import {
   collectLimitPools,
   paceRemainingPercent,
   remainingPercent,
+  WORKING_HOURS_MIN_WINDOW_MINS,
   type LimitAccount,
   type LimitPoolWindow,
   type LimitPresentations,
@@ -148,7 +149,11 @@ function widgetAccounts(
     const resetsAt = column.window.resetsAt ? Date.parse(column.window.resetsAt) : NaN;
     // A reset at or before the observation already happened.
     const reset = resetsAt > checkedAt;
-    const timeLeft = reset && hours ? paceRemainingPercent(column.window, checkedAt, hours) : null;
+    // The widget works out shorter windows itself, so their pace keeps moving between snapshots.
+    const timeLeft =
+      reset && hours && (column.window.windowDurationMins ?? 0) >= WORKING_HOURS_MIN_WINDOW_MINS
+        ? paceRemainingPercent(column.window, checkedAt, hours)
+        : null;
     return {
       ...account,
       remaining: remainingPercent(column.window),

@@ -27,6 +27,8 @@ import * as DateTime from "effect/DateTime";
 import { isMachineLocalUrlHost } from "./hostClassification.ts";
 
 const MINUTE = 60_000;
+/** Shorter windows ignore working hours. */
+export const WORKING_HOURS_MIN_WINDOW_MINS = 7 * 24 * 60;
 
 // Seat-based Codex plans spend credits only after their plan windows. An empty
 // credit balance is a hard limit only on plans without those windows.
@@ -1059,7 +1061,9 @@ export function elapsedShare(
   const length = window.windowDurationMins * MINUTE;
   if (length <= 0) return null;
   const working =
-    hours && length >= 7 * 24 * 60 * MINUTE ? workingMillis(resetsAt - length, resetsAt, hours) : 0;
+    hours && window.windowDurationMins >= WORKING_HOURS_MIN_WINDOW_MINS
+      ? workingMillis(resetsAt - length, resetsAt, hours)
+      : 0;
   if (hours && working > 0) {
     return workingMillis(resetsAt - length, Math.min(now, resetsAt), hours) / working;
   }

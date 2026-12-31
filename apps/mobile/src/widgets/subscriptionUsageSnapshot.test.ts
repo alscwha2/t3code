@@ -74,9 +74,9 @@ describe("subscription widget snapshots", () => {
       windowDurationMins: 7 * 24 * 60,
       resetsAt: "2026-09-06T12:00:00.000Z",
     } as const;
-    const build = (hours: typeof DEFAULT_USAGE_WORKING_HOURS | null) =>
+    const build = (hours: typeof DEFAULT_USAGE_WORKING_HOURS | null, limit = weekly) =>
       buildSubscriptionUsageSnapshot(
-        presentations([provider({ usageLimits: { checkedAt, windows: [weekly] } })]),
+        presentations([provider({ usageLimits: { checkedAt, windows: [limit] } })]),
         deepLink,
         undefined,
         undefined,
@@ -84,6 +84,10 @@ describe("subscription widget snapshots", () => {
       ).providers[0]?.windows[0]?.accounts?.[0];
     expect(build(DEFAULT_USAGE_WORKING_HOURS)?.workingTimeLeft).toBe(0);
     expect(build(null)).not.toHaveProperty("workingTimeLeft");
+    // The widget keeps a session on its own live clock.
+    const session = { ...weekly, windowDurationMins: 5 * 60 };
+    expect(build(DEFAULT_USAGE_WORKING_HOURS, session)).toHaveProperty("durationMs");
+    expect(build(DEFAULT_USAGE_WORKING_HOURS, session)).not.toHaveProperty("workingTimeLeft");
   });
   it("uses the freshest copy of an account across environments before pooling", () => {
     const input = presentations();

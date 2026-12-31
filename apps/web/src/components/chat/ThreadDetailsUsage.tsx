@@ -473,9 +473,14 @@ function limitReading(
   const timeLeft = pool ? pool.paceRemainingPercent : paceRemainingPercent(window, now, hours);
   const next = pool && nextPoolReset(pool, now);
   // A pooled limit can be ahead on average but refill before it runs out.
-  const untilReset = pool ? next && paceRemainingPercent(next.member.window, now, hours) : timeLeft;
+  const resetting = pool ? next?.member.window : window;
   const ahead =
-    pace === "ahead" && left > 0 && untilReset !== null && left < untilReset && untilReset < 100;
+    pace === "ahead" &&
+    left > 0 &&
+    !!resetting &&
+    left < (paceRemainingPercent(resetting, now, hours) ?? 0) &&
+    // By the clock, since working time stays at 100% until the first shift.
+    (paceRemainingPercent(resetting, now) ?? 100) < 100;
   const tone = limitTone(left, ahead);
   return { window, pool, weeklyMembers, left, displayed, pace, timeLeft, next, ahead, tone };
 }

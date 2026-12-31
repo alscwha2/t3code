@@ -36,7 +36,7 @@ Dates are inclusive UTC. Check `unpricedRecords` for missing prices and `accessR
 
 **Usage → Limits** pools subscription quotas per provider across connected environments and hubs (deduplicating the same account signed in on multiple machines).
 
-The mark on each bar is where even spending would be by now. To measure it over the time you actually work, turn on **Settings → General → Working hours** (**Settings → Appearance** on mobile) and pick your days and start and end times. Limits shorter than a week, such as 5-hour sessions, still count every hour. Each device keeps its own setting.
+The mark on each bar is where even spending would be by now. To measure it over the time you actually work, turn on **Settings → General → Display → Working hours** (**Settings → Appearance** on mobile) and pick your days and start and end times. Limits shorter than a week, such as 5-hour sessions, still count every hour. Each device keeps its own setting.
 
 Use `/usage-limits` for the current model. Pure API keys rarely report quotas. Antigravity can count the same Google account once per environment. **Use reset** spends banked Codex or Claude reset credits where supported.
 
