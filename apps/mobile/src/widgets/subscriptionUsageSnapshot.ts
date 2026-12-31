@@ -3,7 +3,7 @@ import type { UsageWorkingHours } from "@t3tools/contracts/settings";
 import {
   collectLimitAccounts,
   collectLimitPools,
-  paceRemainingPercent,
+  elapsedShare,
   remainingPercent,
   WORKING_HOURS_MIN_WINDOW_MINS,
   type LimitAccount,
@@ -150,9 +150,9 @@ function widgetAccounts(
     // A reset at or before the observation already happened.
     const reset = resetsAt > checkedAt;
     // The widget works out shorter windows itself, so their pace keeps moving between snapshots.
-    const timeLeft =
+    const elapsed =
       reset && hours && (column.window.windowDurationMins ?? 0) >= WORKING_HOURS_MIN_WINDOW_MINS
-        ? paceRemainingPercent(column.window, checkedAt, hours)
+        ? elapsedShare(column.window, checkedAt, hours)
         : null;
     return {
       ...account,
@@ -165,7 +165,7 @@ function widgetAccounts(
       ...(column.window.windowDurationMins && {
         durationMs: column.window.windowDurationMins * 60_000,
       }),
-      ...(timeLeft !== null && { workingTimeLeft: timeLeft / 100 }),
+      ...(elapsed !== null && { workingTimeLeft: 1 - elapsed }),
     };
   });
 }
